@@ -1,0 +1,106 @@
+40 columns                              |
+(experiment mixed-optional-parameters)
+>>> Split mixed optional parameters with defaults.
+void f(  int a , [ int b = 1 ] , { int c = 2 } ) {}
+<<< 3.14
+void f(
+  int a, [
+  int b = 1,
+], {
+  int c = 2,
+}) {}
+>>> Unsplit short mixed optional parameters.
+f(a , [ b ] , { c } ) {}
+<<< 3.14
+f(a, [b], {c}) {}
+>>> Unsplit without required positional parameters.
+f( [ a , b ] , { c , d } ) {}
+<<< 3.14
+f([a, b], {c, d}) {}
+>>> Split without required positional parameters.
+void f([int first = 1, int second = 2], {required int third, int fourth = 4}) {}
+<<< 3.14
+void f([
+  int first = 1,
+  int second = 2,
+], {
+  required int third,
+  int fourth = 4,
+}) {}
+>>> Split with required positional parameters.
+void f(int first, [int second = 2, int third = 3], {required int fourth}) {}
+<<< 3.14
+void f(
+  int first, [
+  int second = 2,
+  int third = 3,
+], {
+  required int fourth,
+}) {}
+>>> Remove trailing commas when unsplit.
+f(a, [b,], {c,}) {}
+<<< 3.14
+f(a, [b], {c}) {}
+>>> (trailing_commas preserve) Preserve trailing comma in optional positional group.
+f(a, [b,], {c}) {}
+<<< 3.14
+f(
+  a, [
+  b,
+], {
+  c,
+}) {}
+>>> (trailing_commas preserve) Preserve trailing comma in named group.
+f(a, [b], {c,}) {}
+<<< 3.14
+f(
+  a, [
+  b,
+], {
+  c,
+}) {}
+>>> Function type and typedef.
+typedef F = void Function(int a, [int b], {required int c});
+<<< 3.14
+typedef F = void Function(
+  int a, [
+  int b,
+], {
+  required int c,
+});
+>>> Unsplit function type.
+void Function(int, [int], {int c})? f;
+<<< 3.14
+void Function(int, [int], {int c})? f;
+>>> Method indentation.
+class C {
+  void m(int first, [int second = 2], {int third = 3}) {}
+}
+<<< 3.14
+class C {
+  void m(
+    int first, [
+    int second = 2,
+  ], {
+    int third = 3,
+  }) {}
+}
+>>> Comments around inner delimiters.
+f(a, [b /* 1 */] /* 2 */, /* 3 */ {/* 4 */ c}) {}
+<<< 3.14
+f(
+  a, [
+  b /* 1 */ /* 2 */ /* 3 */,
+], {
+  /* 4 */ c,
+}) {}
+>>> Line comment after last optional positional parameter.
+f(a, [b // c
+], {d}) {}
+<<< 3.14
+f(
+  a, [
+  b, // c
+], {
+  d,
+}) {}

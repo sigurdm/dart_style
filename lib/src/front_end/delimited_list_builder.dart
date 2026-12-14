@@ -217,15 +217,17 @@ final class DelimitedListBuilder {
   /// Inserts an inner left delimiter between two elements.
   ///
   /// This is used for parameter lists when there are both mandatory and
-  /// optional or named parameters to insert the `[` or `{`, respectively.
+  /// optional or named parameters to insert the `[` or `{`, respectively. When
+  /// [closingDelimiter] is also provided, it closes the preceding delimited
+  /// group (such as `]` before `, {` in a mixed optional parameter list).
   ///
   /// This should not be used if [delimiter] appears before all elements. In
   /// that case, pass it to [leftBracket].
-  void leftDelimiter(Token delimiter) {
+  void leftDelimiter(Token delimiter, {Token? closingDelimiter}) {
     assert(_elements.isNotEmpty);
 
-    // Preserve any comments before the delimiter. Treat them as occurring
-    // before the previous element's comma. This means that:
+    // Preserve any comments around the inner delimiter(s). Treat them as
+    // occurring before the previous element's comma. This means that:
     //
     //     function(p1, /* comment */ [p1]);
     //
@@ -236,12 +238,26 @@ final class DelimitedListBuilder {
     // (In practice, it's such an unusual place for a comment that it doesn't
     // matter that much where it goes and this seems to be simple and
     // reasonable looking.)
+    if (closingDelimiter != null) {
+      _commentsBeforeComma = _commentsBeforeComma.concatenate(
+        _visitor.comments.takeCommentsBefore(closingDelimiter),
+      );
+      var nextToken = closingDelimiter.next!;
+      if (nextToken.lexeme == ',') {
+        _commentsBeforeComma = _commentsBeforeComma.concatenate(
+          _visitor.comments.takeCommentsBefore(nextToken),
+        );
+      }
+    }
     _commentsBeforeComma = _commentsBeforeComma.concatenate(
       _visitor.comments.takeCommentsBefore(delimiter),
     );
 
     // Attach the delimiter to the previous element.
-    _elements.last.setDelimiter(delimiter.lexeme);
+    _elements.last.setDelimiter(
+      delimiter.lexeme,
+      closingDelimiter: closingDelimiter?.lexeme ?? '',
+    );
   }
 
   /// Adds [comments] to the list.
