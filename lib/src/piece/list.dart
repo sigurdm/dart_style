@@ -95,17 +95,19 @@ final class ListPiece extends Piece {
           element.pin(ListElementPiece._appendComma);
 
         case .trailing:
-          // Always has a comma after every element except the last. The last
-          // will be constrained to have one or not depending on whether the
-          // list splits. See applyConstraints().
-          if (i < _lastNonCommentElement) {
+          // Always has a comma after every element except the last and any
+          // element immediately before an inner closing delimiter (like `]`
+          // before `, {`). Those are constrained to have one or not depending
+          // on whether the list splits. See applyConstraints().
+          if (i < _lastNonCommentElement && element._closingDelimiter.isEmpty) {
             element.pin(ListElementPiece._appendComma);
           }
 
         case .nonTrailing:
-          // Never a trailing comma after the last element.
+          // Never a trailing comma after the last element or before an inner
+          // closing delimiter.
           element.pin(
-            i < _lastNonCommentElement
+            i < _lastNonCommentElement && element._closingDelimiter.isEmpty
                 ? ListElementPiece._appendComma
                 : State.unsplit,
           );
@@ -122,12 +124,20 @@ final class ListPiece extends Piece {
 
   @override
   void applyConstraints(State state, Constrain constrain) {
-    // Give the last element a trailing comma only if the list is split.
-    if (_style.commas == .trailing && _lastNonCommentElement != -1) {
-      constrain(
-        _elements[_lastNonCommentElement],
-        state == State.split ? ListElementPiece._appendComma : State.unsplit,
-      );
+    // Give the last element (and any element closing an inner delimited group)
+    // a trailing comma only if the list is split.
+    if (_style.commas == .trailing) {
+      var trailingState = state == State.split
+          ? ListElementPiece._appendComma
+          : State.unsplit;
+      if (_lastNonCommentElement != -1) {
+        constrain(_elements[_lastNonCommentElement], trailingState);
+      }
+      for (var i = 0; i < _lastNonCommentElement; i++) {
+        if (_elements[i]._closingDelimiter.isNotEmpty) {
+          constrain(_elements[i], trailingState);
+        }
+      }
     }
   }
 
@@ -192,12 +202,27 @@ final class ListPiece extends Piece {
 
       // Write a space or newline between elements.
       if (i < _elements.length - 1) {
-        writer.splitIf(
-          state == State.split,
-          blank: _blanksAfter.contains(element),
-          // No space after the "[" or "{" in a parameter list.
-          space: element._delimiter.isEmpty,
-        );
+        if (element._closingDelimiter.isNotEmpty) {
+          // Transition between two delimited parameter groups, such as `], {`.
+          if (state == State.split) {
+            if (_before != null) writer.popIndent();
+            writer.newline();
+          }
+          writer.write(element._closingDelimiter);
+          writer.write(', ');
+          writer.write(element._delimiter);
+          if (state == State.split) {
+            if (_before != null) writer.pushIndent(Indent.block);
+            writer.newline(blank: _blanksAfter.contains(element));
+          }
+        } else {
+          writer.splitIf(
+            state == State.split,
+            blank: _blanksAfter.contains(element),
+            // No space after the "[" or "{" in a parameter list.
+            space: element._delimiter.isEmpty,
+          );
+        }
       }
     }
 
@@ -340,6 +365,11 @@ final class ListElementPiece extends Piece {
   ///     ]);
   String _delimiter = '';
 
+  /// If this piece closes an inner delimited group before [_delimiter] opens
+  /// the next one (such as `]` before `, {` in a mixed optional parameter
+  /// list), this is its lexeme, otherwise an empty string.
+  String _closingDelimiter = '';
+
   /// The hanging inline block and line comments that appear after the content.
   final List<Piece> _hangingComments = [];
 
@@ -378,8 +408,9 @@ final class ListElementPiece extends Piece {
     if (beforeDelimiter) _commentsBeforeDelimiter++;
   }
 
-  void setDelimiter(String delimiter) {
+  void setDelimiter(String delimiter, {String closingDelimiter = ''}) {
     _delimiter = delimiter;
+    _closingDelimiter = closingDelimiter;
   }
 
   @override
@@ -399,7 +430,7 @@ final class ListElementPiece extends Piece {
 
       if (state == _appendComma) writer.write(',', soft: true);
 
-      if (_delimiter.isNotEmpty) {
+      if (_delimiter.isNotEmpty && _closingDelimiter.isEmpty) {
         writer.space();
         writer.write(_delimiter);
       }

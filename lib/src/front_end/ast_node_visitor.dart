@@ -792,10 +792,23 @@ final class AstNodeVisitor extends ThrowingAstVisitor<void> with PieceFactory {
 
   @override
   void visitFormalParameterList(FormalParameterList node) {
-    // Find the first non-mandatory parameter (if there are any).
+    // ignore: experimental_member_use
+    var optionalPositional = node.optionalPositionalFormalParameters;
+    // ignore: experimental_member_use
+    var named = node.namedFormalParameters;
+    var firstDelimiter =
+        optionalPositional?.leftDelimiter ?? named?.leftDelimiter;
+    var lastDelimiter =
+        named?.rightDelimiter ?? optionalPositional?.rightDelimiter;
+
+    // Find the first non-mandatory parameter (if there are any), and the start
+    // of the named group when both optional positional and named groups exist.
     var firstOptional = node.parameters.indexWhere(
       (p) => p.isNamed || p.isOptionalPositional,
     );
+    var firstNamed = optionalPositional != null && named != null
+        ? node.parameters.indexWhere((p) => p.isNamed)
+        : -1;
 
     // If the parameter list is completely empty, write the brackets inline so
     // that we generate fewer separate pieces.
@@ -823,7 +836,7 @@ final class AstNodeVisitor extends ThrowingAstVisitor<void> with PieceFactory {
         pieces.token(node.leftParenthesis);
         // If all parameters are optional, put the `[` or `{` right after `(`.
         if (node.parameters.isNotEmpty && firstOptional == 0) {
-          pieces.token(node.leftDelimiter);
+          pieces.token(firstDelimiter);
         }
       }),
     );
@@ -831,18 +844,29 @@ final class AstNodeVisitor extends ThrowingAstVisitor<void> with PieceFactory {
     for (var i = 0; i < node.parameters.length; i++) {
       // If this is the first optional parameter, put the delimiter before it.
       if (firstOptional > 0 && i == firstOptional) {
-        builder.leftDelimiter(node.leftDelimiter!);
+        builder.leftDelimiter(firstDelimiter!);
+      } else if (firstNamed > 0 && i == firstNamed) {
+        builder.leftDelimiter(
+          named!.leftDelimiter,
+          closingDelimiter: optionalPositional!.rightDelimiter,
+        );
       }
 
       builder.visit(node.parameters[i]);
     }
 
-    builder.rightBracket(node.rightParenthesis, delimiter: node.rightDelimiter);
+    builder.rightBracket(node.rightParenthesis, delimiter: lastDelimiter);
     pieces.add(
       builder.build(
-        forceSplit: style.preserveTrailingCommaBefore(
-          node.rightDelimiter ?? node.rightParenthesis,
-        ),
+        forceSplit:
+            style.preserveTrailingCommaBefore(
+              lastDelimiter ?? node.rightParenthesis,
+            ) ||
+            (optionalPositional != null &&
+                named != null &&
+                style.preserveTrailingCommaBefore(
+                  optionalPositional.rightDelimiter,
+                )),
         blockShaped: style.blockFormatParameterLists,
       ),
     );
